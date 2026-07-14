@@ -33,9 +33,14 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
+import { GoogleLogin } from '@react-oauth/google';
 import { Eye, EyeOff, Loader2, Lock, Mail, Plane, User, UserPlus } from 'lucide-react';
 import useAuth from '../hooks/useAuth';
 import AuthAside from '../components/AuthAside';
+
+// Only render the Google button when the frontend has been configured with a
+// Client ID; otherwise a half-configured button would just fail on click.
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
 // Standard, pragmatic email pattern shared with the backend validation intent.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -78,7 +83,7 @@ function scorePassword(password) {
  * @returns {JSX.Element}
  */
 export default function Register() {
-  const { register: registerUser, isAuthenticated } = useAuth();
+  const { register: registerUser, googleLogin, isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -110,6 +115,21 @@ export default function Register() {
       navigate('/dashboard', { replace: true });
     } catch (err) {
       toast.error(err.response?.data?.message || 'Registration failed');
+    }
+  };
+
+  /**
+   * Exchange a verified Google credential for a WanderAI session, then route
+   * onward exactly like the standard registration flow.
+   * @param {import('@react-oauth/google').CredentialResponse} credentialResponse
+   */
+  const onGoogleSuccess = async (credentialResponse) => {
+    try {
+      await googleLogin(credentialResponse.credential);
+      toast.success('Account created — welcome to WanderAI!');
+      navigate('/dashboard', { replace: true });
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Google sign-in failed');
     }
   };
 
@@ -347,6 +367,28 @@ export default function Register() {
               )}
             </button>
           </form>
+
+          {/* Google sign-in — only rendered when the client id is configured. */}
+          {GOOGLE_CLIENT_ID && (
+            <div className="mt-6">
+              <div className="flex items-center gap-3">
+                <span className="h-px flex-1" style={{ backgroundColor: 'var(--border-warm, rgba(255,255,255,0.12))' }} />
+                <span className="text-xs font-medium uppercase tracking-wide" style={{ color: 'var(--text-muted)' }}>
+                  or continue with Google
+                </span>
+                <span className="h-px flex-1" style={{ backgroundColor: 'var(--border-warm, rgba(255,255,255,0.12))' }} />
+              </div>
+              <div className="mt-4 flex justify-center">
+                <GoogleLogin
+                  onSuccess={onGoogleSuccess}
+                  onError={() => toast.error('Google sign-in failed')}
+                  theme="filled_black"
+                  shape="pill"
+                  width="320"
+                />
+              </div>
+            </div>
+          )}
 
           <p className="mt-6 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
             Already have an account?{' '}

@@ -11,7 +11,7 @@
  * `wanderai:unauthorized` window event dispatched by the Axios interceptor),
  * the context clears the local user so guarded UI reacts immediately.
  *
- * Exposed value: { user, loading, login, register, logout, updateProfile, isAuthenticated }.
+ * Exposed value: { user, loading, login, register, googleLogin, logout, updateProfile, isAuthenticated }.
  *
  * Author: Virendra Singh <shekhawatvirendrasingh876@gmail.com>
  * Plan Smarter. Travel Better. Powered by AI.
@@ -92,6 +92,19 @@ export function AuthProvider({ children }) {
   }, []);
 
   /**
+   * Authenticate with a verified Google ID token. On success the backend sets
+   * the same httpOnly session cookie as login/register and the returned user
+   * is stored locally, so the rest of the app works unchanged.
+   * @param {string} credential - The Google ID token from `<GoogleLogin>`'s onSuccess.
+   * @returns {Promise<object>} the authenticated user
+   */
+  const googleLogin = useCallback(async (credential) => {
+    const res = await api.post('/auth/google', { credential });
+    setUser(res.data.user);
+    return res.data.user;
+  }, []);
+
+  /**
    * End the session. Always clears the local user, even if the request fails,
    * so the UI never gets stuck in an authenticated state.
    * @returns {Promise<void>}
@@ -120,6 +133,7 @@ export function AuthProvider({ children }) {
     loading,
     login,
     register,
+    googleLogin,
     logout,
     updateProfile,
     isAuthenticated: !!user,

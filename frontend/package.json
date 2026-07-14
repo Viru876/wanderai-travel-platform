@@ -25,6 +25,7 @@
     "node": ">=18.0.0"
   },
   "dependencies": {
+    "@react-oauth/google": "0.12.1",
     "@react-three/drei": "9.114.3",
     "@react-three/fiber": "8.17.10",
     "axios": "1.7.7",

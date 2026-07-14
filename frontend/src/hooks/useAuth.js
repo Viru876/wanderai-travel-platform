@@ -2,10 +2,10 @@
  * WanderAI — useAuth hook
  *
  * Convenience accessor for the authentication session. It reads `AuthContext`
- * and returns the session value ({ user, loading, login, register, logout,
- * updateProfile, isAuthenticated }). It throws a clear error when used outside
- * an `<AuthProvider>` so misconfiguration surfaces immediately during development
- * instead of failing silently with an undefined context.
+ * and returns the session value ({ user, loading, login, register, googleLogin,
+ * logout, updateProfile, isAuthenticated }). It throws a clear error when used
+ * outside an `<AuthProvider>` so misconfiguration surfaces immediately during
+ * development instead of failing silently with an undefined context.
  *
  * Author: Virendra Singh <shekhawatvirendrasingh876@gmail.com>
  * Plan Smarter. Travel Better. Powered by AI.
@@ -21,6 +21,7 @@ import { AuthContext } from '../context/AuthContext';
  *   loading: boolean,
  *   login: (email: string, password: string) => Promise<object>,
  *   register: (name: string, email: string, password: string) => Promise<object>,
+ *   googleLogin: (credential: string) => Promise<object>,
  *   logout: () => Promise<void>,
  *   updateProfile: (payload: object) => Promise<object>,
  *   isAuthenticated: boolean,

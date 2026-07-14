@@ -14,14 +14,22 @@
  * error exit point. The Sequelize model's `toJSON` override and `sendToken`
  * both strip the password, so it never appears in any response body.
  *
+ * `googleAuth` verifies a Google ID token server-side (google-auth-library)
+ * and issues the exact same `wanderai_token` session cookie via `sendToken`,
+ * so the rest of the app (protected routes, `req.user`) works unchanged
+ * regardless of how the user signed in.
+ *
  * Satisfies requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 1.10, 10.1
  */
 
 'use strict';
 
+const { OAuth2Client } = require('google-auth-library');
+
 const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/ApiError');
 const sendToken = require('../utils/sendToken');
+const { getCookieSecurityOptions } = sendToken;
 const { User } = require('../models');
 
 /** Name of the httpOnly cookie that carries the signed session JWT. */
@@ -104,8 +112,7 @@ exports.logout = asyncHandler(async (req, res) => {
   res
     .clearCookie(TOKEN_COOKIE_NAME, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
+      ...getCookieSecurityOptions(),
     })
     .status(200)
     .json({ success: true, message: 'Logged out' });
@@ -148,4 +155,72 @@ exports.updateProfile = asyncHandler(async (req, res) => {
   await user.save();
 
   res.status(200).json({ success: true, user });
+});
+
+/**
+ * POST /api/auth/google
+ *
+ * Verify a Google ID token (the `credential` produced by the frontend's
+ * `<GoogleLogin>` button) server-side, then find-or-create the corresponding
+ * account and issue the same `wanderai_token` session cookie normal
+ * login/register use, so the rest of the app works unchanged.
+ *
+ * Lookup order: by `googleId` first, then by `email`. An existing
+ * password-based account found by email is linked (its `googleId` is set) so
+ * a user who registered with a password can later add Google sign-in without
+ * creating a duplicate account. If no account exists at all, one is created
+ * with no password (Google-only account).
+ *
+ * - 400 when `credential` is missing.
+ * - 500 when the server has no `GOOGLE_CLIENT_ID` configured.
+ * - 401 when the credential fails verification.
+ * - 200 with the sanitized user on success (issued via `sendToken`).
+ */
+exports.googleAuth = asyncHandler(async (req, res) => {
+  const { credential } = req.body || {};
+
+  if (!credential) {
+    throw new ApiError(400, 'Google credential is required');
+  }
+
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  if (!clientId) {
+    throw new ApiError(500, 'Google sign-in is not configured on the server');
+  }
+
+  const client = new OAuth2Client(clientId);
+
+  let payload;
+  try {
+    const ticket = await client.verifyIdToken({ idToken: credential, audience: clientId });
+    payload = ticket.getPayload();
+  } catch (err) {
+    throw new ApiError(401, 'Invalid Google credential');
+  }
+
+  const { sub: googleId, email, name, picture } = payload || {};
+
+  let user = await User.findOne({ where: { googleId } });
+
+  if (!user) {
+    user = await User.findOne({ where: { email } });
+
+    if (user && !user.googleId) {
+      // Link the existing password-based account to this Google identity.
+      user.googleId = googleId;
+      await user.save();
+    }
+  }
+
+  if (!user) {
+    user = await User.create({
+      name,
+      email,
+      googleId,
+      avatar: picture,
+      password: null,
+    });
+  }
+
+  sendToken(user, 200, res);
 });

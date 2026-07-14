@@ -59,6 +59,7 @@ import {
 
 import HeroScene, { SKY_THEMES, DEFAULT_THEME } from '../components/three/HeroScene.jsx';
 import { gradientForDestination } from '../components/PlanCard.jsx';
+import { DESTINATION_IMAGES } from '../utils/destinationImages.js';
 import useAuth from '../hooks/useAuth.js';
 import useTimeOfDay from '../hooks/useTimeOfDay.js';
 
@@ -517,6 +518,15 @@ export default function Landing() {
               className="scroll-snap-item relative h-[300px] w-[200px] shrink-0 overflow-hidden rounded-2xl"
               style={{ backgroundImage: gradientForDestination(dest.name) }}
             >
+              <img
+                src={DESTINATION_IMAGES[dest.name]}
+                alt={`${dest.name} skyline`}
+                loading="lazy"
+                className="absolute inset-0 h-full w-full object-cover"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
               <div
                 aria-hidden="true"
                 className="absolute inset-0"

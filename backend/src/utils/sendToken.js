@@ -3,11 +3,15 @@
  *
  * Signs a stateless JWT identifying the user, stores it in the `wanderai_token`
  * httpOnly cookie, and responds with the sanitized user (password excluded).
- * Centralizing this logic keeps every auth flow (register, login) consistent
- * with the platform's security posture (DRY):
+ * Centralizing this logic keeps every auth flow (register, login, Google
+ * sign-in) consistent with the platform's security posture (DRY):
  *   - httpOnly cookie mitigates XSS token theft.
- *   - sameSite: 'strict' mitigates CSRF.
- *   - secure only in production so local HTTP development still works.
+ *   - In production the frontend and backend live on different Render
+ *     subdomains (different sites per browser same-site rules), so the cookie
+ *     must be `sameSite: 'none'` + `secure: true` — the only combination
+ *     browsers will actually send cross-site. Outside production (local dev,
+ *     same-origin via the Vite proxy) `sameSite: 'lax'` + `secure: false`
+ *     keeps the cookie working over plain HTTP on localhost.
  *   - 7-day expiry matches the JWT `expiresIn`.
  *
  * Satisfies requirements: 2.1, 2.2, 1.10
@@ -17,6 +21,23 @@ const jwt = require('jsonwebtoken');
 // Cookie lifetime and JWT expiry kept in sync at 7 days.
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const TOKEN_COOKIE_NAME = 'wanderai_token';
+
+/**
+ * Compute the `sameSite`/`secure` cookie option pair for the current
+ * environment. Cross-site deployments (production) require `sameSite: 'none'`
+ * paired with `secure: true`; browsers reject `sameSite: 'none'` cookies that
+ * aren't marked secure. Non-production keeps `sameSite: 'lax'` and
+ * `secure: false` so the cookie still works over plain HTTP on localhost.
+ *
+ * @returns {{ sameSite: 'none'|'lax', secure: boolean }}
+ */
+function getCookieSecurityOptions() {
+  const isProduction = process.env.NODE_ENV === 'production';
+  return {
+    sameSite: isProduction ? 'none' : 'lax',
+    secure: isProduction,
+  };
+}
 
 /**
  * Produce a copy of the user with the password field removed.
@@ -52,9 +73,10 @@ module.exports = (user, statusCode, res) => {
     .status(statusCode)
     .cookie(TOKEN_COOKIE_NAME, token, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
+      ...getCookieSecurityOptions(),
       maxAge: SEVEN_DAYS_MS,
     })
     .json({ success: true, user: sanitizeUser(user) });
 };
+
+module.exports.getCookieSecurityOptions = getCookieSecurityOptions;

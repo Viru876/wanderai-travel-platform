@@ -10,6 +10,21 @@ globe landing experience into a single cohesive product.
 
 ---
 
+## Live Demo
+
+- **App:** [https://wanderai-frontend-qmoz.onrender.com](https://wanderai-frontend-qmoz.onrender.com)
+- **Backend health check:** [https://wanderai-backend-yvjn.onrender.com/api/health](https://wanderai-backend-yvjn.onrender.com/api/health)
+
+> The backend is hosted on Render's free tier, so if it's been idle the first
+> request may take 30-60 seconds to wake up. Please be patient on first load.
+
+**Demo login** (no registration required):
+
+- Email: `maya@demo.wanderai`
+- Password: `Demo1234!`
+
+---
+
 ## Developer
 
 **Virendra Singh** · Enrollment **IEC2024015** · **IIIT Allahabad**
@@ -30,8 +45,9 @@ the community, and keep a running list of what to pack and what to eat.
 ## Features
 
 - **AI itineraries** — day-by-day plans generated via Google Gemini
-  (`gemini-1.5-flash`) with strict JSON validation, tuned to budget, travel
-  style, duration, and companions.
+  (`gemini-3.5-flash`, configurable via the optional `GEMINI_MODEL` env var
+  which defaults to that model in code) with strict JSON validation, tuned to
+  budget, travel style, duration, and companions.
 - **Real-time weather** — current conditions for any destination through the
   OpenWeather API, normalized to a compact widget-friendly shape.
 - **Expense tracking + analytics** — per-category breakdowns, plan totals, and
@@ -40,6 +56,8 @@ the community, and keep a running list of what to pack and what to eat.
   style, budget), sorting (recent / popular), and pagination.
 - **Saved plans** — create, update, and manage your own trips from a personal
   dashboard.
+- **Google Sign-In** — one-click OAuth authentication alongside traditional
+  email/password, verified server-side via `google-auth-library`.
 - **Packing lists** — AI-suggested items to bring for each trip.
 - **Local cuisine** — recommended dishes and food highlights per destination.
 - **Interactive 3D globe** — a React Three Fiber landing scene with an orbiting,
@@ -237,15 +255,17 @@ isn't empty. It's safe to re-run — it won't duplicate the seed data.
 | `DB_USER`             | Database user                                                      | `postgres`                                       |
 | `DB_PASSWORD`         | Database password                                                  | `your_db_password`                               |
 | `JWT_SECRET`          | Secret used to sign the `wanderai_token` JWT                       | `a_long_random_secret`                           |
-| `GEMINI_API_KEY`      | Google Gemini (`gemini-1.5-flash`) API key                         | `your_gemini_api_key`                            |
+| `GEMINI_API_KEY`      | Google Gemini (`gemini-3.5-flash`, configurable via optional `GEMINI_MODEL` env var, which defaults to that model in code) API key | `your_gemini_api_key`      |
 | `OPENWEATHER_API_KEY` | OpenWeather API key                                                | `your_openweather_api_key`                       |
 | `CLIENT_ORIGIN`       | Trusted frontend origin allowed to send credentialed requests      | `http://localhost:5173`                          |
+| `GOOGLE_CLIENT_ID`    | Google OAuth Client ID for Google Sign-In verification (optional; feature is skipped server-side if unset) | `your_google_oauth_client_id` |
 
 ### Frontend (`frontend/.env`)
 
-| Variable       | Description                        | Example                       |
-| -------------- | ---------------------------------- | ----------------------------- |
-| `VITE_API_URL` | Base URL of the WanderAI backend   | `http://localhost:5000/api`   |
+| Variable                | Description                                                                                 | Example                       |
+| ------------------------ | -------------------------------------------------------------------------------------------- | ------------------------------ |
+| `VITE_API_URL`          | Base URL of the WanderAI backend                                                             | `http://localhost:5000/api`   |
+| `VITE_GOOGLE_CLIENT_ID` | Google OAuth Client ID for the Google Sign-In button (optional; button is hidden if unset)   | `your_google_oauth_client_id` |
 
 ## API Overview
 
@@ -255,6 +275,7 @@ All endpoints are mounted under `/api`. Protected routes require the
 | Group                  | Endpoints (methods)                                                                                       | Auth        |
 | ---------------------- | --------------------------------------------------------------------------------------------------------- | ----------- |
 | `/api/auth`            | `POST /register`, `POST /login`, `POST /logout`, `GET /me`, `PUT /profile`                                | Mixed*      |
+| `/api/auth/google`     | `POST /` — Google Sign-In, accepts a verified Google ID token                                             | Public**    |
 | `/api/ai/generate`     | `POST /` — generate an itinerary via Gemini                                                               | Required    |
 | `/api/plans`           | `POST /`, `GET /`, `GET /:id`, `PUT /:id`, `DELETE /:id`, `POST /:id/like`, `PATCH /:id/visibility`        | Required    |
 | `/api/plans/community` | `GET /` — public plans with filters, sort (recent \| popular), and pagination                             | Public      |
@@ -263,6 +284,8 @@ All endpoints are mounted under `/api`. Protected routes require the
 
 \* `register`/`login`/`logout` are public (registration and login are rate
 limited); `me` and `profile` require authentication.
+
+\*\* `auth/google` is public but rate-limited the same as `login`/`register`.
 
 ## Testing
 
@@ -311,6 +334,15 @@ The frontend uses **Vitest** for component and render tests.
 | `npm run build`   | Build for production              |
 | `npm run preview` | Preview the production build      |
 | `npm test`        | Run the Vitest test suite         |
+
+## Deployment
+
+WanderAI is deployed with the backend running as a Dockerized Web Service on
+Render, the frontend as a Render Static Site, and PostgreSQL hosted on
+[Neon.tech](https://neon.tech). The platform was built end-to-end using a
+spec-driven development workflow (requirements → design → tasks), with full
+test coverage — Jest and fast-check property-based tests on the backend, and
+Vitest on the frontend.
 
 ## License
 

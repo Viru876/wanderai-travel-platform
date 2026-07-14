@@ -66,6 +66,7 @@ import {
 } from 'lucide-react';
 
 import usePlans from '../hooks/usePlans';
+import { DESTINATION_IMAGES } from '../utils/destinationImages.js';
 
 /** Wizard step identifiers, in order. */
 const STEPS = [
@@ -591,6 +592,16 @@ export default function CreatePlan() {
                           color: 'var(--text-primary)',
                         }}
                       >
+                        <img
+                          src={DESTINATION_IMAGES[d.name]}
+                          alt=""
+                          loading="lazy"
+                          aria-hidden="true"
+                          className="h-8 w-8 rounded-full object-cover"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                          }}
+                        />
                         <span aria-hidden="true">{d.emoji}</span>
                         {d.name}
                       </button>

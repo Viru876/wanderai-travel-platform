@@ -8,6 +8,11 @@
  * changes, `comparePassword` is the single credential-verification path, and a
  * `toJSON` override guarantees the `password` field never leaves the server in
  * any response body.
+ *
+ * `password` is nullable to support Google-only accounts (OAuth sign-in via
+ * `googleId`), which have no password to verify. `comparePassword` returns
+ * `false` for such accounts instead of calling bcrypt, so the password login
+ * form can never authenticate into a Google-only account.
  */
 
 'use strict';
@@ -38,10 +43,18 @@ const User = sequelize.define(
       unique: true,
       validate: { isEmail: true },
     },
-    // Stores a bcrypt hash only (12 rounds); the raw password is never persisted.
+    // Stores a bcrypt hash only (12 rounds); the raw password is never
+    // persisted. Nullable because Google-only accounts have no password.
     password: {
       type: DataTypes.STRING,
-      allowNull: false,
+      allowNull: true,
+    },
+    // Google account id ("sub" claim from the verified ID token). Present
+    // only for accounts that have signed in with Google at least once.
+    googleId: {
+      type: DataTypes.STRING,
+      allowNull: true,
+      unique: true,
     },
     avatar: {
       type: DataTypes.STRING,
@@ -64,22 +77,29 @@ const User = sequelize.define(
 
 /**
  * Hash the password with bcrypt before persisting, but only when the password
- * field has actually changed. This covers both creation and updates while
- * avoiding re-hashing an already-hashed value on unrelated saves.
+ * field has actually changed AND a password is actually present. This covers
+ * both creation and updates while avoiding re-hashing an already-hashed value
+ * on unrelated saves, and avoids hashing `null`/`undefined` for Google-only
+ * accounts that have no password.
  */
 User.beforeSave(async (user) => {
-  if (user.changed('password')) {
+  if (user.changed('password') && user.password) {
     user.password = await bcrypt.hash(user.password, SALT_ROUNDS);
   }
 });
 
 /**
  * The only path used to verify credentials. Compares a plaintext candidate
- * against the stored bcrypt hash.
+ * against the stored bcrypt hash. Google-only accounts have no password hash
+ * stored, so they always fail this check (returning `false` immediately
+ * rather than calling bcrypt) — they can only authenticate via Google.
  * @param {string} plain - The plaintext password to verify.
  * @returns {Promise<boolean>} true when the candidate matches the stored hash.
  */
 User.prototype.comparePassword = function comparePassword(plain) {
+  if (!this.password) {
+    return false;
+  }
   return bcrypt.compare(plain, this.password);
 };
 

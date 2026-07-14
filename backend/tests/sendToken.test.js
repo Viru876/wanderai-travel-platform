@@ -4,8 +4,12 @@
  * Verifies the single source of truth for issuing an authenticated session:
  *   - the correct HTTP status code is used
  *   - the `wanderai_token` cookie is set with the required security flags
- *     (httpOnly, sameSite: 'strict', 7-day maxAge)
- *   - the `secure` flag is production-only
+ *     (httpOnly, 7-day maxAge)
+ *   - the `sameSite`/`secure` pair is environment-dependent: production uses
+ *     `sameSite: 'none'` + `secure: true` (required for the cross-site
+ *     frontend/backend deployment on separate Render subdomains), while
+ *     non-production uses `sameSite: 'lax'` + `secure: false` (so it still
+ *     works over plain HTTP on localhost)
  *   - the response body excludes the password and reports success
  *   - the signed JWT decodes to a payload carrying the user's id
  *
@@ -71,26 +75,27 @@ describe('sendToken', () => {
     expect(token.length).toBeGreaterThan(0);
     expect(options).toMatchObject({
       httpOnly: true,
-      sameSite: 'strict',
       maxAge: SEVEN_DAYS_MS,
     });
   });
 
-  it('marks the cookie non-secure outside production', () => {
+  it('uses sameSite: lax and secure: false outside production', () => {
     process.env.NODE_ENV = 'development';
     const res = createMockRes();
     sendToken(sampleUser(), 200, res);
 
     const [, , options] = res.cookie.mock.calls[0];
+    expect(options.sameSite).toBe('lax');
     expect(options.secure).toBe(false);
   });
 
-  it('marks the cookie secure in production', () => {
+  it('uses sameSite: none and secure: true in production (required for cross-site cookies)', () => {
     process.env.NODE_ENV = 'production';
     const res = createMockRes();
     sendToken(sampleUser(), 200, res);
 
     const [, , options] = res.cookie.mock.calls[0];
+    expect(options.sameSite).toBe('none');
     expect(options.secure).toBe(true);
   });
 
@@ -117,5 +122,29 @@ describe('sendToken', () => {
     const decoded = jwt.verify(token, TEST_JWT_SECRET);
 
     expect(decoded.id).toBe(user.id);
+  });
+});
+
+describe('sendToken.getCookieSecurityOptions', () => {
+  const originalEnv = process.env;
+
+  beforeEach(() => {
+    process.env = { ...originalEnv };
+  });
+
+  afterEach(() => {
+    process.env = originalEnv;
+  });
+
+  it('is exported so callers (e.g. the logout clearCookie call) can reuse the exact same options', () => {
+    expect(typeof sendToken.getCookieSecurityOptions).toBe('function');
+  });
+
+  it('returns the same options sendToken itself uses to set the cookie, for both environments', () => {
+    process.env.NODE_ENV = 'production';
+    expect(sendToken.getCookieSecurityOptions()).toEqual({ sameSite: 'none', secure: true });
+
+    process.env.NODE_ENV = 'development';
+    expect(sendToken.getCookieSecurityOptions()).toEqual({ sameSite: 'lax', secure: false });
   });
 });
