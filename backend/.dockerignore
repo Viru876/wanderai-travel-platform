@@ -1,0 +1,25 @@
+# Dependencies (reinstalled inside the image)
+node_modules
+
+# Environment files — never bake secrets into the image
+.env
+.env.*
+!.env.example
+
+# Tests and coverage
+tests
+coverage
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Docker / VCS / editor cruft
+Dockerfile
+.dockerignore
+.git
+.gitignore
+.idea
+.vscode
